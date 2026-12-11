@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "MileFuel 公务用车",
+    "slug": "milefuel",
+    "scheme": "milefuel",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "com.milefuel.prototype",
+      "supportsTablet": true
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      ["expo-image-picker", {
+        "cameraPermission": "用于拍摄仪表盘和车辆档案凭证。",
+        "photosPermission": "用于添加车辆档案、仪表盘照片和付款凭证。",
+        "microphonePermission": false
+      }],
+      ["expo-location", {
+        "locationWhenInUsePermission": "记录公务用车出发和到达时的地点。"
+      }]
+    ]
+  }
+}

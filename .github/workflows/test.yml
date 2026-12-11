@@ -1,0 +1,86 @@
+name: MileFuel 原型测试
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: 浏览器业务流程
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build:web
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:web
+      - name: 保存网页版与测试附件
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: milefuel-web-preview
+          path: |
+            dist/
+            scripts/serve-web.mjs
+            test-results/
+          retention-days: 14
+  ios:
+    name: iOS 构建与模拟器启动
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: 生成 iOS 工程
+        run: |
+          xcodebuild -version
+          npx expo prebuild --platform ios --no-install
+          pod install --project-directory=ios
+      - name: 构建模拟器应用
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          workspace="$(find ios -maxdepth 1 -name '*.xcworkspace' | head -n 1)"
+          scheme="$(basename "$workspace" .xcworkspace)"
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/milefuel-build" CODE_SIGNING_ALLOWED=NO \
+            -quiet build 2>&1 | tee artifacts/xcodebuild.log
+      - name: 启动 iPhone 模拟器并截图
+        run: |
+          set -euo pipefail
+          device="$(xcrun simctl list devices available --json | node -e 'const data=JSON.parse(require("fs").readFileSync(0,"utf8"));const iphones=Object.values(data.devices).flat().filter((d)=>d.isAvailable && d.name.startsWith("iPhone"));if(!iphones.length)process.exit(1);console.log(iphones.find((d)=>d.state==="Booted")?.udid ?? iphones.at(-1).udid)')"
+          app="$(find "$RUNNER_TEMP/milefuel-build/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' | head -n 1)"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$app"
+          xcrun simctl status_bar "$device" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState unplugged --batteryLevel 100
+          xcrun simctl launch "$device" com.milefuel.prototype
+          sleep 7
+          xcrun simctl spawn "$device" launchctl list | grep -F com.milefuel.prototype
+          xcrun simctl io "$device" screenshot artifacts/ios-home.png
+          xcrun simctl openurl "$device" 'milefuel:///reports'
+          sleep 5
+          xcrun simctl io "$device" screenshot artifacts/ios-reports.png
+      - name: 保存 iOS 测试材料
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: milefuel-ios-simulator
+          path: artifacts/
+          retention-days: 14
