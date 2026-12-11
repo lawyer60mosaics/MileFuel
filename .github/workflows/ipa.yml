@@ -55,14 +55,15 @@ jobs:
           ipa="$GITHUB_WORKSPACE/artifacts/MileFuel-$version-unsigned.ipa"
           ditto -c -k --keepParent "$stage/Payload" "$ipa"
           unzip -tq "$ipa"
-          unzip -Z1 "$ipa" | awk '/^Payload\/[^/]+\.app\/Info\.plist$/ { found = 1 } END { exit !found }'
+          unzip -p "$ipa" "Payload/$(basename "$app")/Info.plist" | cmp - "$plist"
           shasum -a 256 "$ipa"
       - name: 保存 IPA
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: milefuel-unsigned-ipa
           path: artifacts/*.ipa
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14
       - name: 保存构建日志
         if: always()
