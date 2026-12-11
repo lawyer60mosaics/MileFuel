@@ -36,8 +36,8 @@ jobs:
             scripts/serve-web.mjs
             test-results/
           retention-days: 14
-  ios:
-    name: iOS 构建与模拟器启动
+  ios-build:
+    name: iOS 模拟器构建
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -60,20 +60,44 @@ jobs:
           scheme="$(basename "$workspace" .xcworkspace)"
           xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/milefuel-build" CODE_SIGNING_ALLOWED=NO \
+            -derivedDataPath "$RUNNER_TEMP/milefuel-build" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
             -quiet build 2>&1 | tee artifacts/xcodebuild.log
+      - name: 打包模拟器应用
+        run: |
+          set -euo pipefail
+          products="$RUNNER_TEMP/milefuel-build/Build/Products/Release-iphonesimulator"
+          app="$(find "$products" -maxdepth 1 -name '*.app' | head -n 1)"
+          tar -czf artifacts/milefuel-simulator.tar.gz -C "$products" "$(basename "$app")"
+      - name: 保存构建产物
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: milefuel-ios-build
+          path: artifacts/
+          retention-days: 14
+  ios-simulator:
+    name: iPhone 模拟器启动检查
+    needs: ios-build
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: milefuel-ios-build
+          path: build
       - name: 启动 iPhone 模拟器并截图
         run: |
           set -euo pipefail
+          mkdir -p artifacts
+          tar -xzf build/milefuel-simulator.tar.gz -C build
+          app="$(find build -maxdepth 1 -name '*.app' | head -n 1)"
           device="$(xcrun simctl list devices available --json | node -e 'const data=JSON.parse(require("fs").readFileSync(0,"utf8"));const iphones=Object.values(data.devices).flat().filter((d)=>d.isAvailable && d.name.startsWith("iPhone"));if(!iphones.length)process.exit(1);console.log(iphones.find((d)=>d.state==="Booted")?.udid ?? iphones.at(-1).udid)')"
-          app="$(find "$RUNNER_TEMP/milefuel-build/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' | head -n 1)"
           xcrun simctl bootstatus "$device" -b
           xcrun simctl install "$device" "$app"
-          xcrun simctl status_bar "$device" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState unplugged --batteryLevel 100
           xcrun simctl launch "$device" com.milefuel.prototype
           sleep 7
-          xcrun simctl spawn "$device" launchctl list | grep -F com.milefuel.prototype
           xcrun simctl io "$device" screenshot artifacts/ios-home.png
+          xcrun simctl spawn "$device" launchctl list | grep -F com.milefuel.prototype
           xcrun simctl openurl "$device" 'milefuel:///reports'
           sleep 5
           xcrun simctl io "$device" screenshot artifacts/ios-reports.png
