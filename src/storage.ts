@@ -71,11 +71,11 @@ export async function saveWebFile(file: globalThis.File, acceptsPdf: boolean) {
   return attachment;
 }
 
-export function saveDeviceFile(uri: string, name: string, mime: string | undefined, acceptsPdf: boolean) {
+export async function saveDeviceFile(uri: string, name: string, mime: string | undefined, acceptsPdf: boolean) {
   const attachment = attachmentInfo(name, mime, acceptsPdf);
   const source = new DeviceFile(uri);
   if (source.size > 15 * 1024 * 1024) throw new Error('单个附件请小于 15 MB。');
-  source.copy(deviceFile(attachment));
+  await source.copy(deviceFile(attachment));
   return attachment;
 }
 
@@ -122,7 +122,7 @@ export async function shareFile(filename: string, bytes: Uint8Array, mime: strin
   const folder = new Directory(Paths.cache, 'milefuel-exports');
   folder.create({ idempotent: true, intermediates: true });
   const file = new DeviceFile(folder, filename);
-  file.write(bytes);
+  await file.write(bytes);
   await Sharing.shareAsync(file.uri, {
     mimeType: mime,
     UTI: mime === 'application/zip' ? 'public.zip-archive' : undefined,
