@@ -3,7 +3,7 @@ import { router, Slot, usePathname } from 'expo-router';
 import { ComponentProps, ReactNode, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
-  StyleSheet, Text, TextInput, TextInputProps, useWindowDimensions, View,
+  StyleSheet, Text, TextInput, TextInputProps, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Attachment, exampleFile } from './model';
@@ -213,17 +213,16 @@ function Brand() {
 
 export function Shell() {
   const pathname = usePathname();
-  const { width } = useWindowDimensions();
-  const desktop = Platform.OS === 'web' && width >= 950;
   const { ready, error, mode, switchMode } = useData();
   const modeAction = useAction();
 
-  const nav = (mobile: boolean) => tabs.map((tab) => {
+  const nav = tabs.map((tab) => {
     const selected = tab.path === '/' ? !pathname.startsWith('/vehicles') && !pathname.startsWith('/reports') : pathname.startsWith(tab.path);
     return <Pressable key={tab.path} onPress={() => router.navigate(tab.path)} accessibilityRole="tab"
-      accessibilityLabel={tab.label} accessibilityState={{ selected }} style={[mobile ? s.mobileTab : s.navItem, selected && (mobile ? s.mobileSelected : s.navSelected)]}>
-      <Icon name={tab.icon} color={selected ? colors.blue : colors.muted} size={mobile ? 23 : 20} />
-      <Text style={[mobile ? s.mobileTabLabel : s.navLabel, selected && { color: colors.blue }]}>{mobile ? tab.short : tab.label}</Text>
+      accessibilityLabel={tab.label} accessibilityState={{ selected }} aria-selected={selected}
+      style={[s.mobileTab, selected && s.mobileSelected]}>
+      <Icon name={tab.icon} color={selected ? colors.blue : colors.muted} size={23} />
+      <Text style={[s.mobileTabLabel, selected && { color: colors.blue }]}>{tab.short}</Text>
     </Pressable>;
   });
 
@@ -235,28 +234,12 @@ export function Shell() {
   return <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={s.base}>
     <KeyboardAvoidingView style={s.base} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={s.shell}>
-        {desktop ? <View style={s.sidebar}>
-          <Brand />
-          <View style={s.nav} accessibilityRole="tablist">{nav(false)}</View>
-          <View style={s.sidebarBottom}>
-            {modeControl}
-            <Text style={s.note}>{mode === 'demo' ? '示例资料与实录分开保存' : '记录保存在当前设备'}</Text>
-          </View>
-        </View> : null}
-        <View style={s.main}>
-          {desktop ? <View style={s.topbar}>
-            <View style={s.topbarContent}>
-              <Text style={s.topbarTitle}>私车公用补贴</Text>
-              <View style={s.local}><Icon name="lock-closed-outline" size={14} /><Text style={s.note}>本机存储</Text></View>
-            </View>
-          </View> : <View style={s.mobileHeader}><Brand />{modeControl}</View>}
-          <ScrollView key={pathname} style={s.scroll} keyboardShouldPersistTaps="handled"
-            contentContainerStyle={[s.scrollContent, desktop && s.desktopContent]}>
-            <Message text={modeAction.error || error} />
-            {ready ? <Slot key={mode} /> : !error ? <ActivityIndicator color={colors.blue} style={{ marginTop: 48 }} /> : null}
-          </ScrollView>
-          {desktop ? null : <View style={s.mobileNav} accessibilityRole="tablist">{nav(true)}</View>}
-        </View>
+        <View style={s.mobileHeader}><Brand />{modeControl}</View>
+        <ScrollView key={pathname} style={s.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={s.scrollContent}>
+          <Message text={modeAction.error || error} />
+          {ready ? <Slot key={mode} /> : !error ? <ActivityIndicator color={colors.blue} style={{ marginTop: 48 }} /> : null}
+        </ScrollView>
+        <View style={s.mobileNav} accessibilityRole="tablist">{nav}</View>
       </View>
     </KeyboardAvoidingView>
   </SafeAreaView>;
@@ -274,27 +257,15 @@ export const common = StyleSheet.create({
 });
 
 const s = StyleSheet.create({
-  base: { flex: 1, backgroundColor: colors.canvas },
-  shell: { flex: 1, flexDirection: 'row' },
-  sidebar: { width: 212, backgroundColor: '#FFFFFF', padding: 23, borderRightWidth: 1, borderColor: colors.border },
+  base: { flex: 1, backgroundColor: Platform.OS === 'web' ? '#E8EDF7' : colors.canvas },
+  shell: { flex: 1, width: '100%', maxWidth: 432, alignSelf: 'center', backgroundColor: colors.canvas },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 43 },
   brandIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.blue },
   wordmark: { color: colors.ink, fontSize: 21, letterSpacing: -.6, fontWeight: '800', lineHeight: 23 },
   brandSub: { color: colors.muted, fontSize: 11, lineHeight: 14, letterSpacing: .7 },
-  nav: { flex: 1, gap: 6, marginTop: 48 },
-  navItem: { minHeight: 45, alignItems: 'center', flexDirection: 'row', paddingHorizontal: 12, gap: 11, borderRadius: 10 },
-  navSelected: { backgroundColor: colors.bluetint },
-  navLabel: { color: colors.muted, fontSize: 14, fontWeight: '600' },
-  sidebarBottom: { gap: 10, alignItems: 'flex-start' },
-  main: { flex: 1, minWidth: 0 },
-  topbar: { height: 68, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderColor: colors.border, paddingHorizontal: 36, justifyContent: 'center' },
-  topbarContent: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%', maxWidth: 1080, alignSelf: 'center' },
-  topbarTitle: { color: colors.ink, fontSize: 15, fontWeight: '700' },
-  local: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   mobileHeader: { paddingHorizontal: 20, paddingVertical: 9, borderBottomWidth: 1, borderColor: colors.border, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'space-between', flexDirection: 'row' },
   scroll: { flex: 1 },
-  scrollContent: { width: '100%', maxWidth: 1148, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 22, paddingBottom: 18 },
-  desktopContent: { paddingHorizontal: 34, paddingTop: 32 },
+  scrollContent: { paddingHorizontal: 18, paddingTop: 22, paddingBottom: 18 },
   mobileNav: { flexDirection: 'row', paddingTop: 6, paddingBottom: 7, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderColor: colors.border },
   mobileTab: { flex: 1, minHeight: 45, alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: 10, marginHorizontal: 12 },
   mobileSelected: { backgroundColor: '#EFF4FF' },

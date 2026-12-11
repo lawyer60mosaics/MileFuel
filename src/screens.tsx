@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   Checkpoint, Trip, clock, displayDate, distance, feeTypes, inPeriod, localDay, locationStatus, money,
   periodNow, totals, tripIssues, validDay, vehicleProgress,
@@ -16,8 +16,6 @@ import {
 
 export function Dashboard() {
   const { data } = useData();
-  const { width } = useWindowDimensions();
-  const wide = Platform.OS === 'web' && width >= 1120;
   const active = data.trips.find((trip) => !trip.end);
   const selected = active ? data.vehicles.find(({ id }) => active.vehicleId === id) : data.vehicles[0];
   const dates = periodNow();
@@ -47,22 +45,18 @@ export function Dashboard() {
 
   return <View style={common.stack}>
     <Heading title="用车记录" note={displayDate()} />
-    <View style={[s.feature, wide && { flexDirection: 'row', alignItems: 'stretch' }]}>
-      <View style={wide ? { flex: 1.6, minWidth: 0 } : undefined}>{hero}</View>
-      <View style={wide ? { flex: 1, minWidth: 0 } : undefined}>
-        <View style={[s.period, wide && { flex: 1 }]}>
-          <View style={common.between}>
-            <View style={s.titleWithIcon}><Icon name="calendar-outline" size={18} color={colors.blue} /><Text style={common.h2}>本月概览</Text></View>
-            <Button kind="quiet" compact label="看汇总" icon="chevron-forward" onPress={() => router.navigate('/reports')} />
-          </View>
-          <View style={s.metrics}>
-            <Metric label="已记录里程" value={String(tally.distance)} unit="km" />
-            <View style={s.metricDivider} /><Metric label="用车次数" value={String(month.length)} unit="趟" />
-          </View>
-          <View style={s.periodNote}><View style={[s.statusDot, { backgroundColor: pending ? '#DC9A38' : '#38A989' }]} />
-            <Text style={common.note}>{pending ? `${pending} 趟待核对` : month.length ? '本月材料已齐备' : '保存行程后生成月度汇总'}</Text></View>
-        </View>
+    {hero}
+    <View style={s.period}>
+      <View style={common.between}>
+        <View style={s.titleWithIcon}><Icon name="calendar-outline" size={18} color={colors.blue} /><Text style={common.h2}>本月概览</Text></View>
+        <Button kind="quiet" compact label="看汇总" icon="chevron-forward" onPress={() => router.navigate('/reports')} />
       </View>
+      <View style={s.metrics}>
+        <Metric label="已记录里程" value={String(tally.distance)} unit="km" />
+        <View style={s.metricDivider} /><Metric label="用车次数" value={String(month.length)} unit="趟" />
+      </View>
+      <View style={s.periodNote}><View style={[s.statusDot, { backgroundColor: pending ? '#DC9A38' : '#38A989' }]} />
+        <Text style={common.note}>{pending ? `${pending} 趟待核对` : month.length ? '本月材料已齐备' : '保存行程后生成月度汇总'}</Text></View>
     </View>
     <View style={common.between}>
       <Text style={common.h2}>最近行程</Text>
@@ -257,8 +251,7 @@ export function Reports() {
 }
 
 const s = StyleSheet.create({
-  feature: { gap: 15 },
-  hero: { flex: 1, minHeight: 226, borderRadius: 18, backgroundColor: '#153775', overflow: 'hidden', padding: 24, justifyContent: 'center' },
+  hero: { minHeight: 226, borderRadius: 18, backgroundColor: '#153775', overflow: 'hidden', padding: 24, justifyContent: 'center' },
   heroContent: { gap: 9, alignItems: 'flex-start', maxWidth: '86%' },
   heroStatus: { borderRadius: 7, backgroundColor: '#28519C', alignItems: 'center', flexDirection: 'row', gap: 6, paddingHorizontal: 9, paddingVertical: 5 },
   statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.mint },

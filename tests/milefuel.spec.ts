@@ -97,14 +97,16 @@ test('车辆四份材料、两端定位拍照、ETC 补录、手工钉钉关联�
   expect(errors).toEqual([]);
 });
 
-test('桌面和手机均可预览演示用车首页', async ({ page }, run) => {
+test('用车首页和底部导航保持手机布局', async ({ page }, run) => {
   await page.setViewportSize({ width: 1280, height: 850 });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: '用车记录' })).toBeVisible();
   await expect(page.getByText('客户现场设备巡检')).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: run.outputPath('桌面预览.png'), fullPage: true });
+  const navigation = await page.getByRole('tablist').boundingBox();
+  expect(navigation?.width).toBeLessThanOrEqual(432);
+  expect(navigation?.y).toBeGreaterThan(700);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('tab', { name: '车辆档案' })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: run.outputPath('手机预览.png'), fullPage: true });
 });
