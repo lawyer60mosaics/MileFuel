@@ -1,0 +1,73 @@
+name: MileFuel iPhone IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    name: 构建未签名的 iPhone 设备 IPA
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: 生成 iOS 工程
+        run: |
+          xcodebuild -version
+          npx expo prebuild --platform ios --no-install
+          pod install --project-directory=ios
+      - name: 构建 iPhone 设备应用
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          workspace="$(find ios -maxdepth 1 -name '*.xcworkspace' | head -n 1)"
+          scheme="$(basename "$workspace" .xcworkspace)"
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/milefuel-device" ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO -quiet build 2>&1 | tee artifacts/xcodebuild-device.log
+      - name: 打包并验证 IPA
+        run: |
+          set -euo pipefail
+          products="$RUNNER_TEMP/milefuel-device/Build/Products/Release-iphoneos"
+          app="$(find "$products" -maxdepth 1 -name '*.app' | head -n 1)"
+          plist="$app/Info.plist"
+          bundle_id="$(plutil -extract CFBundleIdentifier raw -o - "$plist")"
+          platform="$(plutil -extract CFBundleSupportedPlatforms.0 raw -o - "$plist")"
+          version="$(plutil -extract CFBundleShortVersionString raw -o - "$plist")"
+          executable="$(plutil -extract CFBundleExecutable raw -o - "$plist")"
+          architecture="$(xcrun lipo -archs "$app/$executable")"
+          test "$bundle_id" = com.milefuel.prototype
+          test "$platform" = iPhoneOS
+          test "$architecture" = arm64
+          xcrun vtool -show-build "$app/$executable"
+
+          stage="$RUNNER_TEMP/milefuel-ipa"
+          mkdir -p "$stage/Payload"
+          ditto "$app" "$stage/Payload/$(basename "$app")"
+          ipa="$GITHUB_WORKSPACE/artifacts/MileFuel-$version-unsigned.ipa"
+          ditto -c -k --keepParent "$stage/Payload" "$ipa"
+          unzip -tq "$ipa"
+          unzip -Z1 "$ipa" | awk '/^Payload\/[^/]+\.app\/Info\.plist$/ { found = 1 } END { exit !found }'
+          shasum -a 256 "$ipa"
+      - name: 保存 IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: milefuel-unsigned-ipa
+          path: artifacts/*.ipa
+          if-no-files-found: error
+          retention-days: 14
+      - name: 保存构建日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: milefuel-ipa-build-log
+          path: artifacts/xcodebuild-device.log
+          retention-days: 14
