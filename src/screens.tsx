@@ -205,6 +205,7 @@ export function Reports() {
   const [vehicle, setVehicle] = useState('');
   const [include, setInclude] = useState(false);
   const [message, setMessage] = useState('');
+  const [photoWarning, setPhotoWarning] = useState('');
   const exporter = useAction();
   const trips = inPeriod(data.trips, from, to, vehicle);
   const tally = totals(trips);
@@ -212,15 +213,19 @@ export function Reports() {
   const dateError = !validDay(from) || !validDay(to) || from > to;
   function download(kind: 'zip' | 'excel') {
     setMessage('');
+    setPhotoWarning('');
     void exporter.run(async () => {
-      const report = await buildReport(data, trips, from, to, mode, include);
-      if (kind === 'zip') await shareFile(report.name + '.zip', report.zip, 'application/zip');
-      else await shareFile(report.name + '.xlsx', report.excel, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      const report = await buildReport(data, trips, from, to, mode, include, kind);
+      if (kind === 'zip') await shareFile(report.name + '.zip', report.bytes, 'application/zip');
+      else await shareFile(report.name + '.xlsx', report.bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      if (report.unreadablePhotos) {
+        setPhotoWarning(`${report.unreadablePhotos} 张照片无法嵌入 Excel，原件可在核算 ZIP 中查看。`);
+      }
       setMessage(Platform.OS === 'web' ? '已生成导出文件，请查看浏览器下载。' : '导出文件已生成。');
     });
   }
   return <View style={common.stack}>
-    <Heading title="汇总导出" note="按出发日期归集。核算包包含明细和对应凭证。" />
+    <Heading title="汇总导出" note="按出发日期归集。Excel 可查看完整照片，ZIP 同时附凭证文件。" />
     <Panel title="结算范围">
       <View style={common.row}>
         <View style={[common.flex, { minWidth: 125 }]}><Field label="开始日期" placeholder="YYYY-MM-DD" value={from} maxLength={10} onChangeText={setFrom} /></View>
@@ -238,13 +243,13 @@ export function Reports() {
       </View>
       {pending ? <View style={common.row}><Badge tone="orange">{`${pending} 趟待核对`}</Badge>
         <Text style={common.note}>未结束、待补和待读数记录也会列入明细。</Text></View> : null}
-      <Toggle label="随包附上车辆档案材料" value={include} onChange={setInclude} />
+      <Toggle label="纳入车辆档案材料" value={include} onChange={setInclude} />
       {mode === 'demo' ? <Text style={common.note}>当前为演示模式，导出文件会带「演示」标记。</Text> : null}
       <View style={common.row}>
         <Button label="导出核算包 ZIP" icon="download-outline" busy={exporter.busy} disabled={!trips.length || dateError} onPress={() => download('zip')} />
         <Button label="仅导出 Excel" icon="grid-outline" kind="secondary" disabled={exporter.busy || !trips.length || dateError} onPress={() => download('excel')} />
       </View>
-      <Message text={exporter.error} />
+      <Message text={exporter.error || photoWarning} />
       <Message text={message} success />
     </Panel>
   </View>;
